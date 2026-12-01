@@ -2,20 +2,25 @@
 
 ## 1. Website Installation and Deployment
 
+Copy each complete Bash block using the code block copy button. Wait for the shell prompt before pasting the next block. The setup blocks run in isolated Bash processes and can be repeated.
+
 The following script installs Apache and Git, downloads the website from GitHub, and deploys it to Apache on Amazon Linux. It also supports redeployment.
 
 **Warning:** Redeployment deletes existing files in `/var/www/html`. Use a dedicated lab instance.
 
 ```bash
-#!/bin/bash
-set -e
+bash <<'SETUP_SCRIPT'
+set -euo pipefail
 REPO_URL="https://github.com/Naveen93mm/snake.git"
 WEB_DIR="/var/www/html"
 
 # Step 1: Update system
-sudo yum update -y
+sudo dnf makecache
 # Step 2: Install packages
-sudo yum install -y httpd git curl
+sudo dnf install -y httpd git
+if ! command -v curl >/dev/null 2>&1; then
+    sudo dnf install -y curl-minimal
+fi
 # Step 3: Start Apache
 sudo systemctl enable --now httpd
 # Step 4: Download website
@@ -48,13 +53,18 @@ curl -fsS http://localhost/ -o /dev/null
 PUBLIC_IP=$(curl -fsS --max-time 10 https://checkip.amazonaws.com || true)
 echo "Website Deployment Successful!"
 echo "Apache Status: $(systemctl is-active httpd)"
-echo "Website URL: http://$PUBLIC_IP"
+if [ -n "$PUBLIC_IP" ]; then
+    echo "Website URL: http://$PUBLIC_IP"
+else
+    echo "Public IP unavailable; check EC2 console."
+fi
+SETUP_SCRIPT
 ```
 
 ### Verify Apache Status
 
 ```bash
-sudo systemctl status httpd
+sudo systemctl status httpd --no-pager
 ```
 
 ### Access the Website
@@ -70,10 +80,10 @@ Gobuster is an open-source enumeration tool used to discover directories, files,
 ### Installation Script – Amazon Linux
 
 ```bash
-#!/bin/bash
-set -e
+bash <<'SETUP_SCRIPT'
+set -euo pipefail
 # Step 1: Install packages
-sudo yum install -y wget tar gzip
+sudo dnf install -y wget tar gzip
 # Step 2: Configure version
 VERSION="3.8.2"
 # Step 3: Detect architecture
@@ -96,6 +106,7 @@ sudo install -m 755 gobuster /usr/local/bin/gobuster
 # Step 8: Verify installation
 /usr/local/bin/gobuster version
 echo "Gobuster Installation Successful!"
+SETUP_SCRIPT
 ```
 
 ### Verify Installation
@@ -169,16 +180,16 @@ cat ~/subdomains.txt
 
 ## 5. Gobuster Commands and Practical Implementation
 
-Use your own AWS VM or an explicitly authorized website. Replace placeholders with your lab targets. Example results are illustrative, not actual scan results.
+Use your own AWS VM or an explicitly authorized website. Local commands run directly on the EC2 instance hosting Apache. For a separate scanning VM, replace 127.0.0.1 with the lab server IP. Replace YOUR-AUTHORIZED-DOMAIN before running external examples. Example results are illustrative, not actual scan results.
 
 ### 5.1 Directory Enumeration
 
 **Purpose:** Discover directories available on a web server.
 
-Own AWS VM:
+Own AWS VM (run on the same EC2 instance):
 
 ```bash
-gobuster dir -u http://PUBLIC-IP -w ~/wordlist.txt
+gobuster dir -u http://127.0.0.1 -w ~/wordlist.txt
 ```
 
 Authorized live website:
@@ -193,10 +204,10 @@ Example results: `/admin`, `/login`, `/backup`, `/images`.
 
 **Purpose:** Discover files using specific file extensions.
 
-Own AWS VM:
+Own AWS VM (run on the same EC2 instance):
 
 ```bash
-gobuster dir -u http://PUBLIC-IP -w ~/wordlist.txt -x php,html,txt,zip
+gobuster dir -u http://127.0.0.1 -w ~/wordlist.txt -x php,html,txt,zip
 ```
 
 Authorized live website:
@@ -212,7 +223,7 @@ Example results: `/config.php`, `/backup.zip`, `/index.html`, `/robots.txt`.
 **Purpose:** Display responses matching specified HTTP status codes.
 
 ```bash
-gobuster dir -u http://PUBLIC-IP -w ~/wordlist.txt -s 200,301,403 -b ""
+gobuster dir -u http://127.0.0.1 -w ~/wordlist.txt -s 200,301,403 -b ""
 gobuster dir -u https://YOUR-AUTHORIZED-DOMAIN -w ~/wordlist.txt -s 200,301,403 -b ""
 ```
 
@@ -231,7 +242,7 @@ gobuster dir -u https://YOUR-AUTHORIZED-DOMAIN -w ~/wordlist.txt -s 200,301,403 
 **Purpose:** Exclude unwanted HTTP responses.
 
 ```bash
-gobuster dir -u http://PUBLIC-IP -w ~/wordlist.txt -b 404
+gobuster dir -u http://127.0.0.1 -w ~/wordlist.txt -b 404
 gobuster dir -u https://YOUR-AUTHORIZED-DOMAIN -w ~/wordlist.txt -b 404
 ```
 
@@ -240,18 +251,18 @@ gobuster dir -u https://YOUR-AUTHORIZED-DOMAIN -w ~/wordlist.txt -b 404
 **Purpose:** Control concurrent scanning threads.
 
 ```bash
-gobuster dir -u http://PUBLIC-IP -w ~/wordlist.txt -t 50
+gobuster dir -u http://127.0.0.1 -w ~/wordlist.txt -t 10
 gobuster dir -u https://YOUR-AUTHORIZED-DOMAIN -w ~/wordlist.txt -t 5
 ```
 
-Use higher thread counts only in controlled lab environments.
+Use modest thread counts in controlled lab environments.
 
 ### 5.6 Save Scan Output
 
 **Purpose:** Save results for analysis and reporting.
 
 ```bash
-gobuster dir -u http://PUBLIC-IP -w ~/wordlist.txt -o ~/results.txt
+gobuster dir -u http://127.0.0.1 -w ~/wordlist.txt -o ~/results.txt
 gobuster dir -u https://YOUR-AUTHORIZED-DOMAIN -w ~/wordlist.txt -o ~/website-results.txt
 cat ~/results.txt
 cat ~/website-results.txt
@@ -333,4 +344,12 @@ DNS enumeration requires a domain name with DNS records. An EC2 public IP alone 
 | `--help` | Display available options |
 | `version` | Display installed version |
 
-**Note:** Scripts and commands have not been executed for this document. Verify release asset names and version-specific flags before the lab. Perform enumeration only against owned or explicitly authorized infrastructure.
+## 8. Troubleshooting
+
+The reported Amazon Linux 2023 error was caused by installing curl alongside the existing curl-minimal package. The revised setup preserves the existing curl executable and installs curl-minimal only if needed. Do not use --allowerasing for this lab.
+
+If a previous pasted script left the terminal in a continuation prompt, press Ctrl+C and reconnect if necessary. Copy the entire setup block including the final SETUP_SCRIPT line.
+
+Check the installed version and available options with gobuster version and gobuster dns --help. If the website uses a custom 404 response, inspect it before changing scan filters.
+
+The setup scripts were checked for Bash syntax, but were not executed on EC2. GitHub availability, release asset names and version-specific flags are not live verified. Perform enumeration only against owned or explicitly authorized infrastructure.
