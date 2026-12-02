@@ -85,7 +85,7 @@ nikto -h http://localhost
 Authorized website:
 
 ``` bash
-nikto -h https://example.com
+nikto -h https://www.besanttechnologies.com
 ```
 
 ### 3.2 HTTPS Scan
@@ -99,7 +99,7 @@ nikto -h https://YOUR-LAB-HOST
 Authorized website:
 
 ``` bash
-nikto -h https://example.com
+nikto -h https://www.besanttechnologies.com
 ```
 
 ### 3.3 Scan Specific Port
@@ -113,7 +113,7 @@ nikto -h http://localhost:8080
 Authorized website:
 
 ``` bash
-nikto -h https://example.com:443
+nikto -h https://www.besanttechnologies.com:443
 ```
 
 ### 3.4 Save HTML Report
@@ -125,7 +125,7 @@ nikto -h http://localhost -output ~/report.html -Format htm
 Authorized website:
 
 ``` bash
-nikto -h https://example.com -output ~/website-report.html -Format htm
+nikto -h https://www.besanttechnologies.com -output ~/website-report.html -Format htm
 ```
 
 Verify report:
@@ -143,7 +143,7 @@ nikto -h http://localhost -output ~/report.txt -Format txt
 Authorized website:
 
 ``` bash
-nikto -h https://example.com -output ~/website-report.txt -Format txt
+nikto -h https://www.besanttechnologies.com -output ~/website-report.txt -Format txt
 ```
 
 View report:
@@ -163,7 +163,7 @@ nikto -h http://localhost -maxtime 10m
 Authorized website:
 
 ``` bash
-nikto -h https://example.com -maxtime 5m
+nikto -h https://www.besanttechnologies.com -maxtime 5m
 ```
 
 ### 3.7 Display Version
@@ -206,7 +206,7 @@ nikto -h http://server.local
 Authorized website:
 
 ``` bash
-nikto -h https://example.com
+nikto -h https://www.besanttechnologies.com
 ```
 
 ## 4. Command Reference
