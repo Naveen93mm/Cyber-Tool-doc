@@ -2,7 +2,7 @@
 
 SQLMap is an open-source penetration testing tool used to detect and demonstrate SQL injection vulnerabilities in database-backed web applications.
 
-Environment: AWS EC2 running Amazon Linux 2023 or Ubuntu 24.04 LTS. Use a dedicated training VM and synthetic data only. Run the scanner on the same VM as the lab. The vulnerable application is bound to localhost; do not expose port 5000 publicly.
+Environment: AWS EC2 running Amazon Linux 2023. Use a dedicated training VM and synthetic data only. Run the scanner on the same VM as the lab. The vulnerable application is bound to localhost; do not expose port 5000 publicly.
 
 ## 1. Docker and SQL Injection Lab Deployment
 
@@ -11,13 +11,10 @@ Copy the complete block into your terminal. This replaces any existing container
 ```bash
 bash <<'SETUP_SCRIPT'
 set -euo pipefail
-if command -v dnf >/dev/null; then
-    sudo dnf install -y docker curl
-elif command -v apt-get >/dev/null; then
-    sudo apt-get update
-    sudo apt-get install -y docker.io curl
-else
-    echo 'Unsupported operating system'; exit 1
+sudo dnf install -y docker
+# Amazon Linux 2023 ships with curl-minimal; keep it if present.
+if ! command -v curl >/dev/null; then
+    sudo dnf install -y curl-minimal
 fi
 sudo systemctl enable --now docker
 mkdir -p "$HOME/sqli-lab"
@@ -101,19 +98,14 @@ For browser access from your computer, use an SSH tunnel (replace the key, usern
 ssh -i KEY.pem -L 5000:127.0.0.1:5000 ec2-user@EC2-PUBLIC-IP
 ```
 
-For Ubuntu, use `ubuntu` instead of `ec2-user`. Open `http://localhost:5000` in your browser. Keep the SSH connection running.
+Open `http://localhost:5000` in your browser. Keep the SSH connection running.
 
 ## 2. SQLMap Installation
 
 ```bash
 bash <<'SETUP_SCRIPT'
 set -euo pipefail
-if command -v dnf >/dev/null; then
-    sudo dnf install -y git python3
-else
-    sudo apt-get update
-    sudo apt-get install -y git python3
-fi
+sudo dnf install -y git python3
 if [ ! -d "$HOME/sqlmap" ]; then
     git clone --depth 1 https://github.com/sqlmapproject/sqlmap.git "$HOME/sqlmap"
 fi
@@ -246,6 +238,8 @@ Also avoid returning database errors to users. Rebuild and restart the lab conta
 
 ## 6. Troubleshooting
 
+- curl-minimal conflict: do not install the full `curl` package alongside `curl-minimal`. Check `curl --version` and rerun the corrected setup script. If curl is missing, run `sudo dnf install -y curl-minimal`. No package removal is required for the normal setup.
+
 - Docker not running: `sudo systemctl start docker`.
 - Connection refused: verify the container is running and inspect `sudo docker logs sqli-lab`.
 - Port conflict: stop the conflicting lab service or choose another localhost port and update the target URL.
@@ -263,4 +257,4 @@ sudo docker rm -f sqli-lab
 
 This removes the vulnerable container. Stop the SSH tunnel when finished.
 
-Validation note: scripts were reviewed and Bash syntax-checked, but Docker deployment and SQLMap scans were not live-tested on EC2. Expected outputs are illustrative.
+Validation note: Bash blocks were syntax-checked, but Docker deployment and SQLMap scans were not live-tested on EC2. Expected outputs are illustrative.
