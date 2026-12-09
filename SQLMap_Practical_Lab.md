@@ -78,9 +78,11 @@ CMD ["python3", "app.py"]
 DOCKER
 sudo docker build -t sqli-lab .
 sudo docker rm -f sqli-lab 2>/dev/null || true
-sudo docker run -d --name sqli-lab -p 127.0.0.1:5000:5000 sqli-lab
+sudo docker stop sqli-lab
+sudo docker rm sqli-lab
+sudo docker run -d --name sqli-lab -p 5000:5000 sqli-lab
 sudo docker ps
-echo 'Lab URL: http://127.0.0.1:5000/?id=1'
+echo 'Lab URL: http://:5000/?id=1'
 SETUP_SCRIPT
 ```
 
