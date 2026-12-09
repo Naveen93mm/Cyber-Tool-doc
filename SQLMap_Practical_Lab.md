@@ -1,6 +1,6 @@
 # SQL Injection and SQLMap — Installation & Practical Learning
 
-Environment: Amazon Linux 2023 on AWS EC2. Use synthetic records and a dedicated training VM. Keep the application private.
+Environment: Amazon Linux 2023 on AWS EC2. Use synthetic records and a dedicated training VM. Restrict website access to your own client IP in the EC2 security group. Use synthetic data only.
 
 ## 1. Learning concepts
 
@@ -68,8 +68,18 @@ DOCKER
 sudo docker build -t sql-learning .
 sudo docker volume create sql-learning-data
 sudo docker rm -f sql-learning 2>/dev/null || true
-sudo docker run -d --name sql-learning --restart unless-stopped -p 127.0.0.1:5000:5000 -v sql-learning-data:/data sql-learning
+sudo docker run -d --name sql-learning --restart unless-stopped -p 5000:5000 -v sql-learning-data:/data sql-learning
 sudo docker ps
+TOKEN=$(curl -fsS --max-time 5 -X PUT 'http://169.254.169.254/latest/api/token' -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' || true)
+PUBLIC_IP=''
+if [ -n "$TOKEN" ]; then
+  PUBLIC_IP=$(curl -fsS --max-time 5 -H "X-aws-ec2-metadata-token: $TOKEN" 'http://169.254.169.254/latest/meta-data/public-ipv4' || true)
+fi
+if [ -n "$PUBLIC_IP" ]; then
+  echo "Website URL: http://$PUBLIC_IP:5000"
+else
+  echo 'Check the EC2 console for the instance public IPv4 address.'
+fi
 SETUP
 ```
 
@@ -77,16 +87,12 @@ Verify:
 
 ```bash
 sudo docker logs sql-learning
-curl -fsS 'http://127.0.0.1:5000/?id=1'
+curl -fsS 'http://localhost:5000/?id=1'
 ```
 
-From your computer, establish an SSH tunnel:
+### Browser access using EC2 Public IP
 
-```bash
-ssh -i KEY.pem -L 5000:127.0.0.1:5000 ec2-user@EC2-PUBLIC-IP
-```
-
-Open http://localhost:5000 in your browser. Do not open port 5000 in the EC2 security group.
+In the EC2 security group, add a Custom TCP inbound rule for port 5000 with source **My IP** (your client public IPv4 /32). Do not use 0.0.0.0/0. Open `http://EC2-PUBLIC-IP:5000` in your browser using the address printed by the script. The instance needs a public IPv4 address and appropriate network routing. This HTTP training website is not intended for production or real personal data.
 
 ## 3. SQLMap installation
 
@@ -153,7 +159,7 @@ sudo docker exec sql-learning python3 -c "import sqlite3; c=sqlite3.connect('/da
 
 - curl conflict: retain curl-minimal; do not install full curl alongside it.
 - Container not running: inspect `sudo docker logs sql-learning` and `sudo systemctl status docker`.
-- Port conflict: choose an unused localhost port and update the SSH tunnel.
+- Port conflict: choose an unused host port and update the security group and browser URL.
 - Existing SQLMap folder: verify it contains sqlmap.py before proceeding.
 - Old lab data: this uses a separate volume; previous data is not migrated automatically.
 
@@ -163,4 +169,4 @@ sudo docker exec sql-learning python3 -c "import sqlite3; c=sqlite3.connect('/da
 sudo docker rm -f sql-learning
 ```
 
-The database volume remains. Stop the SSH tunnel. The setup is designed for repeat execution; it has not been live-tested on EC2. The website intentionally uses safe queries; automated exploitation and extraction commands are not included.
+The database volume remains. Remove the port 5000 inbound rule when finished. The setup is designed for repeat execution; it has not been live-tested on EC2. The website intentionally uses safe queries; automated exploitation and extraction commands are not included.
