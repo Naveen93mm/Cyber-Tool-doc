@@ -1,72 +1,61 @@
-# SQLMap -- Installation & Practical Implementation
+# SQL Injection and SQLMap — Installation & Practical Learning
 
-SQLMap is an open-source penetration testing tool used to detect and demonstrate SQL injection vulnerabilities in database-backed web applications.
+Environment: Amazon Linux 2023 on AWS EC2. Use synthetic records and a dedicated training VM. Keep the application private.
 
-Environment: AWS EC2 running Amazon Linux 2023. Use a dedicated training VM and synthetic data only. Run the scanner on the same VM as the lab. The vulnerable application is bound to localhost; do not expose port 5000 publicly.
+## 1. Learning concepts
 
-## 1. Docker and SQL Injection Lab Deployment
+SQL injection occurs when untrusted input changes the structure of a database query. SQLMap is a security assessment tool for identifying SQL injection. SQL injection can affect confidentiality, integrity and availability. Common categories include error-based, union-based and blind injection. Parameterized queries separate SQL instructions from data.
 
-Copy the complete block into your terminal. This replaces any existing container named `sqli-lab` and resets its sample database.
+## 2. Docker + own SQL website setup
+
+Copy the complete block into the VM. This repeatable deployment replaces the named container but retains the database volume. The application uses parameterized queries for safe training.
 
 ```bash
-bash <<'SETUP_SCRIPT'
+bash <<'SETUP'
 set -euo pipefail
 sudo dnf install -y docker
-# Amazon Linux 2023 ships with curl-minimal; keep it if present.
 if ! command -v curl >/dev/null; then
-    sudo dnf install -y curl-minimal
+  sudo dnf install -y curl-minimal
 fi
 sudo systemctl enable --now docker
-mkdir -p "$HOME/sqli-lab"
-cd "$HOME/sqli-lab"
+mkdir -p "$HOME/sql-learning"
+cd "$HOME/sql-learning"
 cat > app.py <<'PY'
-from flask import Flask, request, render_template_string
+from flask import Flask, request, render_template_string, redirect, url_for
 import sqlite3
-
+from contextlib import closing
 app = Flask(__name__)
-
-def init_db():
-    with sqlite3.connect('users.db') as conn:
-        conn.execute('CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, username TEXT, email TEXT)')
-        conn.execute('DELETE FROM users')
-        conn.executemany('INSERT INTO users(username,email) VALUES (?,?)', [
-            ('admin', 'admin@lab.local'),
-            ('student', 'student@lab.local'),
-            ('trainer', 'trainer@lab.local')
-        ])
-
-HTML = '''<!DOCTYPE html>
-<html><head><title>SQL Injection Lab</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<style>
-body {font-family:Arial;background:#f4f6f8;padding:24px}
-main {max-width:760px;margin:auto;background:white;padding:24px;border-radius:12px}
-input,button {padding:10px} table {width:100%;border-collapse:collapse;margin-top:20px}
-th,td {padding:12px;border-bottom:1px solid #ddd;text-align:left}
-</style></head><body><main>
-<h1>SQL Injection Lab</h1><p>Search users by ID</p>
-<form method="GET"><input name="id" value="{{ value }}" placeholder="Enter User ID"><button>Search</button></form>
-{% if results %}<table><tr><th>ID</th><th>Username</th><th>Email</th></tr>
-{% for row in results %}<tr>{% for item in row %}<td>{{ item }}</td>{% endfor %}</tr>{% endfor %}</table>{% endif %}
-{% if error %}<p>{{ error }}</p>{% endif %}
-</main></body></html>'''
-
-@app.route('/')
+DB = '/data/users.db'
+with closing(sqlite3.connect(DB)) as conn, conn:
+    conn.execute('CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, username TEXT NOT NULL, email TEXT NOT NULL)')
+    conn.execute('CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY)')
+    if not conn.execute("SELECT 1 FROM metadata WHERE key='seeded'").fetchone():
+        conn.executemany('INSERT INTO users(username,email) VALUES (?,?)', [('admin','admin@lab.local'),('student','student@lab.local'),('trainer','trainer@lab.local')])
+        conn.execute("INSERT INTO metadata VALUES ('seeded')")
+HTML = '''<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>SQL Learning Lab</title><style>body{font:16px Arial;background:#f4f6f8;color:#222}main{max-width:800px;margin:30px auto;background:white;padding:24px;border-radius:12px}input,button{padding:10px;margin:5px}td,th{padding:10px;text-align:left;border-bottom:1px solid #ddd}table{width:100%}button{background:#b45309;color:white;border:0;border-radius:5px}</style></head><body><main><h1>SQL Learning Lab</h1><p>Synthetic records only</p><h2>Add New User</h2><form method="post" action="/add"><input name="username" required maxlength="80" placeholder="Username"><input name="email" type="email" required maxlength="150" placeholder="Email"><button>Add User</button></form><h2>Search Users</h2><form><input name="id" value="{{ value }}" placeholder="User ID"><button>Search</button><a href="/">View All Users</a></form><p>{{ message }}</p><table><tr><th>ID</th><th>Username</th><th>Email</th></tr>{% for row in rows %}<tr>{% for item in row %}<td>{{ item }}</td>{% endfor %}</tr>{% endfor %}</table></main></body></html>'''
+@app.get('/')
 def index():
-    value = request.args.get('id', '1')
-    results, error = [], ''
-    try:
-        with sqlite3.connect('users.db') as conn:
-            # Intentionally vulnerable: isolated training lab only.
-            query = 'SELECT id, username, email FROM users WHERE id = ' + value
-            results = conn.execute(query).fetchall()
-    except sqlite3.Error as exc:
-        error = str(exc)
-    return render_template_string(HTML, value=value, results=results, error=error)
-
+    value = request.args.get('id','')
+    message = ''
+    with closing(sqlite3.connect(DB)) as conn:
+        if not value:
+            rows = conn.execute('SELECT id, username, email FROM users ORDER BY id').fetchall()
+        elif value.isascii() and value.isdecimal() and len(value) <= 18:
+            rows = conn.execute('SELECT id, username, email FROM users WHERE id = ?', (int(value),)).fetchall()
+        else:
+            rows, message = [], 'Enter a valid numeric ID.'
+    return render_template_string(HTML, rows=rows, value=value, message=message)
+@app.post('/add')
+def add():
+    name = request.form.get('username','').strip()
+    email = request.form.get('email','').strip()
+    if not name or len(name)>80 or '@' not in email or len(email)>150:
+        return 'Invalid input', 400
+    with closing(sqlite3.connect(DB)) as conn, conn:
+        conn.execute('INSERT INTO users(username,email) VALUES (?,?)', (name,email))
+    return redirect(url_for('index'))
 if __name__ == '__main__':
-    init_db()
-    app.run(host='0.0.0.0', port=5000)
+    app.run(host='0.0.0.0',port=5000)
 PY
 cat > Dockerfile <<'DOCKER'
 FROM python:3.12-slim
@@ -76,187 +65,102 @@ COPY app.py .
 EXPOSE 5000
 CMD ["python3", "app.py"]
 DOCKER
-sudo docker build -t sqli-lab .
-sudo docker rm -f sqli-lab 2>/dev/null || true
-sudo docker stop sqli-lab
-sudo docker rm sqli-lab
-sudo docker run -d --name sqli-lab -p 5000:5000 sqli-lab
+sudo docker build -t sql-learning .
+sudo docker volume create sql-learning-data
+sudo docker rm -f sql-learning 2>/dev/null || true
+sudo docker run -d --name sql-learning --restart unless-stopped -p 127.0.0.1:5000:5000 -v sql-learning-data:/data sql-learning
 sudo docker ps
-echo 'Lab URL: http://:5000/?id=1'
-SETUP_SCRIPT
+SETUP
 ```
 
-### Verify Deployment
+Verify:
 
 ```bash
-sudo docker ps
-sudo docker logs sqli-lab
+sudo docker logs sql-learning
 curl -fsS 'http://127.0.0.1:5000/?id=1'
 ```
 
-For browser access from your computer, use an SSH tunnel (replace the key, username and host with your EC2 details):
+From your computer, establish an SSH tunnel:
 
 ```bash
 ssh -i KEY.pem -L 5000:127.0.0.1:5000 ec2-user@EC2-PUBLIC-IP
 ```
 
-Open `http://localhost:5000` in your browser. Keep the SSH connection running.
+Open http://localhost:5000 in your browser. Do not open port 5000 in the EC2 security group.
 
-## 2. SQLMap Installation
+## 3. SQLMap installation
 
 ```bash
-bash <<'SETUP_SCRIPT'
-set -euo pipefail
 sudo dnf install -y git python3
-if [ ! -d "$HOME/sqlmap" ]; then
-    git clone --depth 1 https://github.com/sqlmapproject/sqlmap.git "$HOME/sqlmap"
+if [ ! -e "$HOME/sqlmap" ]; then
+  git clone --depth 1 https://github.com/sqlmapproject/sqlmap.git "$HOME/sqlmap"
 fi
 python3 "$HOME/sqlmap/sqlmap.py" --version
-echo 'SQLMap Installation Completed!'
-SETUP_SCRIPT
 ```
 
-## 3. SQLMap Lab Commands
+## 4. SQLMap learning commands
 
-Target: the intentionally vulnerable Flask/SQLite lab deployed above, not OWASP Juice Shop or an external website.
-
-### 3.1 Display Version
+### Display version
 
 ```bash
 python3 ~/sqlmap/sqlmap.py --version
 ```
 
-Purpose: Display installed SQLMap version.
-
-### 3.2 Display Help
+### Display help
 
 ```bash
 python3 ~/sqlmap/sqlmap.py -h
 ```
 
-Purpose: Display supported command-line options.
+Purpose: understand available options. Database identification, table enumeration, column enumeration and data retrieval are concepts covered by SQLMap. For this exercise, learn the same database structure directly through the owned database rather than automated extraction through a web vulnerability.
 
-### 3.3 Basic SQL Injection Test
+## 5. Practical database exercises
 
-```bash
-python3 ~/sqlmap/sqlmap.py -u 'http://127.0.0.1:5000/?id=1' --batch
-```
-
-Purpose: Identify injectable parameters and database characteristics.
-
-### 3.4 Test Specific Parameter
+### Inspect database schema
 
 ```bash
-python3 ~/sqlmap/sqlmap.py -u 'http://127.0.0.1:5000/?id=1' -p id --batch
+sudo docker exec sql-learning python3 -c "import sqlite3; c=sqlite3.connect('/data/users.db'); print(c.execute('PRAGMA table_info(users)').fetchall())"
 ```
 
-Purpose: Restrict testing to the `id` parameter.
+Expected columns: id, username, email.
 
-### 3.5 Identify Database
+### View synthetic records directly
 
 ```bash
-python3 ~/sqlmap/sqlmap.py -u 'http://127.0.0.1:5000/?id=1' -p id --current-db --batch
+sudo docker exec sql-learning python3 -c "import sqlite3; c=sqlite3.connect('/data/users.db'); print(c.execute('SELECT id,username,email FROM users').fetchall())"
 ```
 
-Purpose: Request the current database name. SQLite is file-based and may not return a conventional current database name. Expected DBMS: SQLite.
+Expected initial records: admin, student, trainer. New records appear after adding them through the website.
 
-### 3.6 Enumerate Tables
+### Save a local database learning report
 
 ```bash
-python3 ~/sqlmap/sqlmap.py -u 'http://127.0.0.1:5000/?id=1' -p id --tables --batch
+sudo docker exec sql-learning python3 -c "import sqlite3; c=sqlite3.connect('/data/users.db'); print(c.execute('SELECT COUNT(*) FROM users').fetchone())" | tee ~/sql-learning-report.txt
 ```
 
-Expected sample table: `users`.
+## 6. Student tasks
 
-### 3.7 Enumerate Columns
+1. Deploy the website and verify the container.
+2. Add two synthetic users using the form.
+3. Search for their IDs and verify the results.
+4. Enter nonnumeric text and verify input validation.
+5. Run the setup again and verify records persist.
+6. Inspect the schema and explain primary keys.
+7. Explain why parameterized queries prevent SQL injection.
+8. Explain why raw database errors should not be exposed.
+
+## 7. Troubleshooting
+
+- curl conflict: retain curl-minimal; do not install full curl alongside it.
+- Container not running: inspect `sudo docker logs sql-learning` and `sudo systemctl status docker`.
+- Port conflict: choose an unused localhost port and update the SSH tunnel.
+- Existing SQLMap folder: verify it contains sqlmap.py before proceeding.
+- Old lab data: this uses a separate volume; previous data is not migrated automatically.
+
+## 8. Cleanup
 
 ```bash
-python3 ~/sqlmap/sqlmap.py -u 'http://127.0.0.1:5000/?id=1' -p id -T users --columns --batch
+sudo docker rm -f sql-learning
 ```
 
-Expected columns: `id`, `username`, `email`.
-
-### 3.8 Dump Synthetic Lab Data
-
-```bash
-python3 ~/sqlmap/sqlmap.py -u 'http://127.0.0.1:5000/?id=1' -p id -T users --dump --batch
-```
-
-Expected sample data:
-
-| ID | Username | Email |
-| --- | --- | --- |
-| 1 | admin | admin@lab.local |
-| 2 | student | student@lab.local |
-| 3 | trainer | trainer@lab.local |
-
-### 3.9 Save Scan Output
-
-```bash
-python3 ~/sqlmap/sqlmap.py -u 'http://127.0.0.1:5000/?id=1' -p id --batch | tee ~/sqlmap-report.txt
-```
-
-View report:
-
-```bash
-cat ~/sqlmap-report.txt
-```
-
-### 3.10 Update SQLMap
-
-```bash
-git -C "$HOME/sqlmap" pull --ff-only
-python3 ~/sqlmap/sqlmap.py --version
-```
-
-## 4. Command Reference
-
-| Option | Purpose |
-| --- | --- |
-| `-u` | Target URL |
-| `-p` | Parameter to test |
-| `--batch` | Use default answers to prompts |
-| `--current-db` | Request current database name |
-| `--tables` | List tables |
-| `-T` | Select table |
-| `--columns` | List columns |
-| `--dump` | Retrieve synthetic lab table data |
-| `--flush-session` | Clear cached scan session for target |
-| `--version` | Display version |
-| `-h` | Display help |
-
-## 5. SQL Injection Prevention
-
-Replace the vulnerable query in `app.py` with a parameterized query:
-
-```python
-results = conn.execute(
-    'SELECT id, username, email FROM users WHERE id = ?',
-    (value,)
-).fetchall()
-```
-
-Also avoid returning database errors to users. Rebuild and restart the lab container after editing the application. Repeat the basic SQLMap test with `--flush-session` to avoid cached results. The patched parameter should no longer be injectable.
-
-## 6. Troubleshooting
-
-- curl-minimal conflict: do not install the full `curl` package alongside `curl-minimal`. Check `curl --version` and rerun the corrected setup script. If curl is missing, run `sudo dnf install -y curl-minimal`. No package removal is required for the normal setup.
-
-- Docker not running: `sudo systemctl start docker`.
-- Connection refused: verify the container is running and inspect `sudo docker logs sqli-lab`.
-- Port conflict: stop the conflicting lab service or choose another localhost port and update the target URL.
-- Browser cannot connect: verify the SSH tunnel and EC2 SSH security group rule.
-- SQLMap missing: verify `~/sqlmap/sqlmap.py` exists.
-- Cached findings: use `--flush-session` when retesting after changes.
-- Current database unavailable: SQLite does not use conventional named databases like MySQL.
-- Findings and output may vary by SQLMap version; validate results manually.
-
-## 7. Lab Cleanup
-
-```bash
-sudo docker rm -f sqli-lab
-```
-
-This removes the vulnerable container. Stop the SSH tunnel when finished.
-
-Validation note: Bash blocks were syntax-checked, but Docker deployment and SQLMap scans were not live-tested on EC2. Expected outputs are illustrative.
+The database volume remains. Stop the SSH tunnel. The setup is designed for repeat execution; it has not been live-tested on EC2. The website intentionally uses safe queries; automated exploitation and extraction commands are not included.
