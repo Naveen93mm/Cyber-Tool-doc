@@ -23,33 +23,46 @@ Security Group Rule: Allow TCP 5000 **only** from VM 2's private IP and the trai
 
 Transfer this file to VM1 (use `scp`/`nano`, don't paste line-by-line into an interactive shell — special characters like `!` get mangled by bash history expansion). Save as `setup_vm1.sh`, then run:
 
-```bash
-chmod +x setup_vm1.sh
-sudo bash setup_vm1.sh
-```
 
 ```bash
 #!/bin/bash
 # =========================================================
 # VM1 - Web Application Server Setup Script
 # Amazon Linux 2023 | Juice-Shop-style Demo App | Port 5000
+# This script is SAFE TO RE-RUN: it first removes any
+# previous install (old service, old app folder, old
+# databases) before deploying a fresh copy.
 # =========================================================
 set -e
 
-echo "[1/7] Updating system packages..."
+echo "[0/8] Cleaning up any previous installation (safe if nothing exists)..."
+sudo systemctl stop shopapp 2>/dev/null || true
+sudo systemctl disable shopapp 2>/dev/null || true
+sudo rm -f /etc/systemd/system/shopapp.service
+sudo systemctl daemon-reload 2>/dev/null || true
+sudo rm -rf /home/ec2-user/shopapp
+
+# Kill anything still bound to port 5000 (leftover old Flask process)
+sudo fuser -k 5000/tcp 2>/dev/null || true
+
+# Drop old databases so seeded data starts fresh (only runs if MariaDB is already up)
+sudo systemctl start mariadb 2>/dev/null || true
+sudo mysql -e "DROP DATABASE IF EXISTS shopping_db; DROP DATABASE IF EXISTS finance_db;" 2>/dev/null || true
+
+echo "[1/8] Updating system packages..."
 sudo dnf update -y
 
-echo "[2/7] Installing Python, pip, and MariaDB (persistent storage engine)..."
+echo "[2/8] Installing Python, pip, and MariaDB (persistent storage engine)..."
 sudo dnf install -y python3 python3-pip mariadb105-server git
 
-echo "[3/7] Enabling and starting MariaDB (data persists across reboot)..."
+echo "[3/8] Enabling and starting MariaDB (data persists across reboot)..."
 sudo systemctl enable mariadb
 sudo systemctl start mariadb
 
-echo "[4/7] Installing Flask and MySQL connector..."
+echo "[4/8] Installing Flask and MySQL connector..."
 pip3 install flask pymysql cryptography
 
-echo "[5/7] Creating databases, tables, and predefined records..."
+echo "[5/8] Creating databases, tables, and predefined records..."
 sudo mysql <<'EOF'
 CREATE DATABASE IF NOT EXISTS shopping_db;
 CREATE DATABASE IF NOT EXISTS finance_db;
@@ -151,13 +164,13 @@ INSERT INTO transactions (txn_ref,account_no,amount,txn_type) VALUES
 ('TXN-9005','ACC-50005',89.20,'Debit');
 EOF
 
-echo "[6/7] Creating application database user..."
+echo "[6/8] Creating application database user..."
 sudo mysql -e "CREATE USER IF NOT EXISTS 'shopuser'@'localhost' IDENTIFIED BY 'ShopPass123#';
 GRANT ALL PRIVILEGES ON shopping_db.* TO 'shopuser'@'localhost';
 GRANT ALL PRIVILEGES ON finance_db.* TO 'shopuser'@'localhost';
 FLUSH PRIVILEGES;"
 
-echo "[7/7] Deploying the Juice-Shop-style demo shopping application..."
+echo "[7/8] Deploying the Juice-Shop-style demo shopping application..."
 mkdir -p /home/ec2-user/shopapp
 cat > /home/ec2-user/shopapp/app.py <<'PYEOF'
 from flask import Flask, request, redirect, url_for
@@ -323,7 +336,7 @@ if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000)
 PYEOF
 
-echo "Creating systemd service for persistence..."
+echo "[8/8] Creating systemd service for persistence..."
 sudo tee /etc/systemd/system/shopapp.service > /dev/null <<'SVC'
 [Unit]
 Description=Demo Shopping Flask App
