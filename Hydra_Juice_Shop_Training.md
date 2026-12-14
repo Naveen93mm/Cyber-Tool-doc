@@ -119,58 +119,47 @@ Syntax: hydra [[[-l LOGIN|-L FILE] [-p PASS|-P FILE]] | [-C FILE]] ...
  
 ## 2.3 Create Wordlists (Target Juice Shop's Own Default Accounts)
  
-Create the wordlist files manually with `nano` instead of a script, starting with one user first.
+## 0. Create the Wordlist (Sample)
  
-**Topic Name:** Create Username Wordlist (Start with One User)
 **Command**
 ```bash
-mkdir -p ~/wordlists && nano ~/wordlists/usernames.txt
+mkdir -p ~/wordlists && cat > ~/wordlists/passwords.txt << 'EOF'
+admin123
+password1
+Summer2024!
+Qwerty123
+Test@123
+welcome1
+letmein1
+Passw0rd
+juice2024
+Admin@123
+EOF
 ```
-**Purpose:** Open a new file in `nano` to type the first username.
-**Content to type inside the file (first, just one user):**
-```
-basil@juice-sh.op
-```
-Save and exit: press `Ctrl+O`, then `Enter`, then `Ctrl+X`.
- 
-> You can reopen this file later with `nano ~/wordlists/usernames.txt` and add a second line, `admin@juice-sh.op`, the same way — one user per line.
- 
----
- 
-**Topic Name:** Create Password Wordlist
-**Command**
-```bash
-nano ~/wordlists/passwords.txt
-```
-**Purpose:** Open a new file in `nano` to type the candidate passwords.
-**Content to type inside the file:**
+**Purpose:** Create a small, fixed sample password wordlist for the lab — no extra or random entries.
+**Expected Output (sample wordlist contents):**
 ```
 admin123
 password1
 Summer2024!
 Qwerty123
 Test@123
+welcome1
+letmein1
+Passw0rd
+juice2024
+Admin@123
 ```
-Save and exit: press `Ctrl+O`, then `Enter`, then `Ctrl+X`.
  
----
- 
-**Topic Name:** View the Wordlists
+**Topic Name:** View the Wordlist
 **Command**
 ```bash
-cat ~/wordlists/usernames.txt ~/wordlists/passwords.txt
+cat ~/wordlists/passwords.txt
 ```
-**Purpose:** Confirm wordlist contents before running Hydra.
-**Expected Output (after adding only `basil@juice-sh.op` so far):**
-```
-basil@juice-sh.op
-admin123
-password1
-Summer2024!
-Qwerty123
-Test@123
-```
+**Purpose:** Confirm the file has exactly the 10 sample passwords above before running Hydra.
  
+---
+  
 ---
  
 ## 2.4 Hydra Command-Line Options Overview
