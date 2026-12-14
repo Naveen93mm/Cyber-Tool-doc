@@ -119,7 +119,7 @@ Syntax: hydra [[[-l LOGIN|-L FILE] [-p PASS|-P FILE]] | [-C FILE]] ...
  
 ## 2.3 Create Wordlists (Target Juice Shop's Own Default Accounts)
  
-## 0. Create the Wordlist (Sample)
+##  Create the Wordlist (Sample)
  
 **Command**
 ```bash
