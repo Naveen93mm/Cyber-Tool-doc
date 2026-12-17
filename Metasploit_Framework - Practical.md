@@ -1,6 +1,5 @@
-# Metasploit Framework — Installation + Basic Commands
-### Amazon Linux (2023 / 2) Practical Training Guide
- 
+# Metasploit Framework — Installation
+### Amazon Linux (2023 / 2),Windows Practical Training Guide 
 > **Scope & Authorization Notice**
 > This lab is for **authorized, isolated training environments only**. Only run Metasploit modules against your own lab VMs. Do not scan or target any system you do not own or have explicit written permission to test.
  
