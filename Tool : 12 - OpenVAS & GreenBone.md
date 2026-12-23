@@ -7,11 +7,13 @@
 
 ## Lab Topology
 
-| VM | Role | Software | Port |
-|---|---|---|---|
-| VM 1 | Test Server | Website (Nginx), running company site | 80 |
-| VM 2 | Production Server | Website (Nginx), running company site | 80 |
-| VM 3 | Vulnerability Scanner | Greenbone Community Edition (GVM/OpenVAS) | 9392 (web UI) |
+| VM | Role | Software | Port | RAM | Storage |
+|---|---|---|---|---|---|
+| VM 1 | Test Server | Website (Nginx), running company site | 80 | 2 GB | 8 GB |
+| VM 2 | Production Server | Website (Nginx), running company site | 80 | 2 GB | 8 GB |
+| VM 3 | Vulnerability Scanner | Greenbone Community Edition (GVM/OpenVAS) | 9392 (web UI) | 8 GB (minimum) | 30 GB (vulnerability feed data is large) |
+
+> **Note on VM3 sizing:** Greenbone's containers (gvmd, ospd-openvas, the vulnerability feed sync, PostgreSQL) are memory- and disk-hungry compared to the other labs in this series. 8 GB RAM is the practical minimum — anything less risks the same kind of OOM kill seen during the John the Ripper compile. 30 GB storage leaves room for the feed data, which grows over time.
 
 ```
           ┌───────────────┐        ┌───────────────┐
