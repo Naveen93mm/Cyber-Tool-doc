@@ -152,33 +152,40 @@ Docker + Compose ready.
 
 ## 2.2 Install Greenbone Community Edition
 
+> **Correction:** There is no `greenbone/docker-compose` GitHub repository — trying to `git clone` it prompts for GitHub credentials because Git can't tell a 404 apart from a private repo, then just fails. Greenbone's official docs don't use `git clone` at all; they provide a ready-made setup script and compose file, downloaded directly with `curl`. That's the correct method used below.
+
 **Command**
 ```bash
-rm -rf ~/greenbone-ce && git clone https://github.com/greenbone/docker-compose.git ~/greenbone-ce && cd ~/greenbone-ce && sudo docker compose pull
+mkdir -p ~/greenbone-ce && cd ~/greenbone-ce && curl -fsSL -O https://greenbone.github.io/docs/latest/_static/setup-and-start-greenbone-community-edition.sh && chmod u+x setup-and-start-greenbone-community-edition.sh
 ```
-**Purpose:** Download the official Greenbone Docker Compose setup and pull all required container images (scanner, manager, web UI, vulnerability feeds). The `rm -rf` first means re-running this command (e.g. after a mistake) always starts from a clean clone instead of failing with "destination path already exists".
-**Expected Output:**
+**Purpose:** Download Greenbone's official all-in-one setup script, which fetches the compose file and container images for you.
+**Expected Output:** `setup-and-start-greenbone-community-edition.sh` saved into `~/greenbone-ce`.
+
+**Topic Name:** Run the Setup Script
+**Command**
+```bash
+cd ~/greenbone-ce && ./setup-and-start-greenbone-community-edition.sh
+```
+**Purpose:** Pull all required container images (scanner, manager, web UI, vulnerability feeds) and start them, in one step.
+**Expected Output (simulated):**
 ```
 Pulling gvmd ... done
 Pulling gsa ... done
 Pulling ospd-openvas ... done
-```
-
-**Topic Name:** Start Greenbone
-**Command**
-```bash
-cd ~/greenbone-ce && sudo docker compose up -d
-```
-**Purpose:** Start all Greenbone containers in the background.
-**Expected Output:**
-```
 [+] Running 7/7
  ✔ Container gvmd       Started
  ✔ Container gsa         Started
  ✔ Container ospd-openvas Started
 ```
 
-> First startup downloads vulnerability feed data and can take 15–30+ minutes. Check progress with `sudo docker compose logs -f notus-scanner`.
+> First startup downloads vulnerability feed data and can take 15–30+ minutes. Check progress with `cd ~/greenbone-ce && sudo docker compose logs -f notus-scanner`.
+
+**Topic Name:** Re-running Later
+**Command**
+```bash
+cd ~/greenbone-ce && sudo docker compose up -d
+```
+**Purpose:** Once installed, this is the normal command to (re)start the containers — e.g. after a VM reboot.
 
 ---
 
