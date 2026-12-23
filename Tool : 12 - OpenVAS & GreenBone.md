@@ -97,16 +97,55 @@ Both should show the "Company Website" placeholder page.
 
 ## 2.1 Install Docker (Prerequisite)
 
-Greenbone Community Edition is distributed as a set of containers, so Docker is installed first.
+Greenbone Community Edition is distributed as a set of containers, so Docker is installed first. **Amazon Linux 2023 has no `docker-compose-plugin` package in its repos**, and `git` is not installed by default either — both are handled manually below. The script is safe to re-run (paste twice, run it again later) without breaking anything.
 
-**Command**
+Save as `setup_docker.sh` and run:
 ```bash
-sudo dnf update -y && sudo dnf install -y docker && sudo systemctl enable docker --now && sudo dnf install -y docker-compose-plugin
+chmod +x setup_docker.sh
+sudo bash setup_docker.sh
 ```
-**Purpose:** Install Docker and the Docker Compose plugin needed to run Greenbone's multi-container stack.
-**Expected Output:**
+
+```bash
+#!/bin/bash
+# Install Docker + Git + Docker Compose plugin on Amazon Linux 2023
+# Safe to re-run any number of times.
+set -uo pipefail
+
+echo "[1/4] Updating system..."
+sudo dnf update -y
+
+echo "[2/4] Installing Docker and Git..."
+sudo dnf install -y docker git
+
+echo "[3/4] Enabling and starting Docker..."
+sudo systemctl enable docker --now
+
+echo "[4/4] Installing Docker Compose plugin (manual binary — not packaged for AL2023)..."
+PLUGIN_DIR="/usr/libexec/docker/cli-plugins"
+sudo mkdir -p "$PLUGIN_DIR"
+if [ -x "$PLUGIN_DIR/docker-compose" ]; then
+    echo "Docker Compose plugin already installed, skipping download."
+else
+    sudo curl -fsSL https://github.com/docker/compose/releases/latest/download/docker-compose-linux-x86_64 -o "$PLUGIN_DIR/docker-compose"
+    sudo chmod +x "$PLUGIN_DIR/docker-compose"
+fi
+
+echo "=========================================="
+docker compose version
+echo "Docker + Compose ready."
+echo "=========================================="
 ```
-Complete!
+
+**Purpose:**
+- Install Docker and Git (neither assumed to be present on a fresh Amazon Linux 2023 VM).
+- Manually install the Docker Compose plugin binary, since Amazon Linux 2023's repos don't carry `docker-compose-plugin`.
+- Skip the plugin download if it's already there, so the script can be pasted and re-run safely.
+
+**Expected Output (end of script):**
+```
+Docker Compose version v2.x.x
+Docker + Compose ready.
+==========================================
 ```
 
 ---
@@ -115,9 +154,9 @@ Complete!
 
 **Command**
 ```bash
-git clone https://github.com/greenbone/docker-compose.git ~/greenbone-ce && cd ~/greenbone-ce && sudo docker compose pull
+rm -rf ~/greenbone-ce && git clone https://github.com/greenbone/docker-compose.git ~/greenbone-ce && cd ~/greenbone-ce && sudo docker compose pull
 ```
-**Purpose:** Download the official Greenbone Docker Compose setup and pull all required container images (scanner, manager, web UI, vulnerability feeds).
+**Purpose:** Download the official Greenbone Docker Compose setup and pull all required container images (scanner, manager, web UI, vulnerability feeds). The `rm -rf` first means re-running this command (e.g. after a mistake) always starts from a clean clone instead of failing with "destination path already exists".
 **Expected Output:**
 ```
 Pulling gvmd ... done
