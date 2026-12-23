@@ -180,31 +180,64 @@ Pulling ospd-openvas ... done
  ✔ Container ospd-openvas Started
 ```
 
-> First startup downloads vulnerability feed data and can take 15–30+ minutes. Check progress with `cd ~/greenbone-ce && sudo docker compose logs -f notus-scanner`.
+> First startup downloads vulnerability feed data and can take 15–30+ minutes.
+
+> **Important:** The setup script does **not** always put the compose file in the folder you ran it from (`~/greenbone-ce`) — it may save it to its own default location instead (e.g. `$HOME/openvas` or `$HOME/greenbone-community-container`). Running `cd ~/greenbone-ce && sudo docker compose up -d` afterwards then fails with `no configuration file provided: not found`, because there's no compose file in that folder. Locate the real file once, and use its full path with `-f` from then on — don't rely on plain `docker compose` picking it up automatically.
+
+**Topic Name:** Locate the Compose File
+**Command**
+```bash
+COMPOSE_FILE=$(sudo find "$HOME" -maxdepth 3 \( -iname "docker-compose.yml" -o -iname "compose.yaml" \) 2>/dev/null | head -n1)
+echo "Compose file found at: $COMPOSE_FILE"
+```
+**Purpose:** Search the home directory for wherever the setup script actually saved the compose file, and store that path for reuse.
+**Expected Output (actual path will vary by install; a common one looks like this):**
+```
+Compose file found at: /root/greenbone-community-container/compose.yaml
+```
+
+> **Note:** `COMPOSE_FILE` is just a shell variable — it only lasts for the current terminal session. If you open a new terminal (or reconnect via SSH) later, re-run the `find` command above first before using `$COMPOSE_FILE` again.
+
+**Topic Name:** Check Progress / View Logs
+**Command**
+```bash
+sudo docker compose -f "$COMPOSE_FILE" logs -f notus-scanner
+```
+**Purpose:** Watch the vulnerability feed download progress live (press `Ctrl+C` to stop watching, without stopping the container).
 
 **Topic Name:** Re-running Later
 **Command**
 ```bash
-cd ~/greenbone-ce && sudo docker compose up -d
+sudo docker compose -f "$COMPOSE_FILE" up -d
 ```
-**Purpose:** Once installed, this is the normal command to (re)start the containers — e.g. after a VM reboot.
+**Purpose:** Once installed, this is the normal command to (re)start the containers — e.g. after a VM reboot. Using `-f "$COMPOSE_FILE"` means it works from any directory, not just the one the script happened to save the file in.
 
 ---
 
 ## 2.3 Get the Admin Password
 
+The setup script prints a line like `Password for admin user: ...` near the end of its output — but because container log lines keep streaming in at the same time, that password frequently lands jumbled together with other text and becomes unreadable. Don't try to decode it from a garbled line — just set a known password directly instead.
+
 **Command**
 ```bash
-sudo docker compose exec gvmd su -c "gvmd --get-users --verbose" gvmd
+sudo docker compose -f "$COMPOSE_FILE" exec gvmd su -c "gvmd --user=admin --new-password=ChangeMe123!" gvmd
 ```
-**Purpose:** Greenbone auto-generates an `admin` account on first start; this confirms the account exists.
+**Purpose:** Set the `admin` account to a password you know for certain, instead of relying on the auto-generated one from the install output.
+**Expected Output:**
+```
+md manage:   INFO: Modifying user password.
+```
+
+**Topic Name:** Confirm the Account Exists
+**Command**
+```bash
+sudo docker compose -f "$COMPOSE_FILE" exec gvmd su -c "gvmd --get-users --verbose" gvmd
+```
+**Purpose:** Double-check the `admin` account is present after the password change.
 **Expected Output:**
 ```
 admin 8ac...-uuid... Admin
 ```
-
-> If a password was not printed during first startup, reset it with:
-> `sudo docker compose exec gvmd su -c "gvmd --user=admin --new-password=ChangeMe123!" gvmd`
 
 ---
 
