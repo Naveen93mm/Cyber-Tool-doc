@@ -230,10 +230,18 @@ sudo gvm-compose exec gvmd su -c "gvmd --user=admin --new-password=NewPassword12
  
 **Command**
 ```
-https://<VM3-Private-IP>:9392
+https://<VM3-Public-IP>:9392
 ```
 **Purpose:** Open Greenbone Security Assistant (the web UI) in a browser and log in with `admin` / `ChangeMe123!` (set automatically by the script in Step 2.1).
 **Expected Output:** Greenbone dashboard loads, showing Tasks, Scans, and Reports menus.
+ 
+> **If the page won't load ("refused to connect"):** Run `sudo gvm-compose ps` and check the `nginx` container's PORTS column. By default, Greenbone binds the web UI to `127.0.0.1:9392` — reachable only from inside VM3 itself, not from outside, no matter what the security group allows. Fix it by exposing it to all interfaces:
+> ```bash
+> COMPOSE_FILE=$(sudo find /root /home -maxdepth 4 \( -iname "docker-compose.yml" -o -iname "compose.yaml" \) 2>/dev/null | grep -i -E "greenbone|openvas" | head -n1)
+> sudo sed -i 's/127.0.0.1:9392:9392/0.0.0.0:9392:9392/' "$COMPOSE_FILE"
+> sudo gvm-compose up -d
+> ```
+> Then confirm the security group allows inbound TCP 9392 from your IP, and re-check `sudo gvm-compose ps` — the port should now show `0.0.0.0:9392->9392/tcp`.
  
 ---
  
