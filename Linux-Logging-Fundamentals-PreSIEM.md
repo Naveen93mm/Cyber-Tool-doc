@@ -1,23 +1,24 @@
 # Linux Logging Fundamentals
-### Pre-Splunk / SIEM Primer for Students
+### Pre-Splunk / SIEM Primer for Students (Ubuntu Server)
 
 > **Why this comes first:** Before learning Splunk or any SIEM, students need to know where logs live on Linux, how to view them with plain commands, and how to read one log line field-by-field. A SIEM is just a tool that collects and searches these same logs at scale — if students don't understand the raw log first, Splunk will feel like magic instead of a tool they understand.
 
 ---
 
-## 1. Where Logs Live on Linux
+## 1. Where Logs Live on Ubuntu
 
 | Log File | What It Records |
 |---|---|
-| `/var/log/messages` (RHEL/Amazon Linux) or `/var/log/syslog` (Ubuntu/Debian) | General system activity — the main log |
-| `/var/log/secure` (RHEL) or `/var/log/auth.log` (Ubuntu) | Authentication — logins, `sudo` use, SSH attempts |
-| `/var/log/cron` | Scheduled job (cron) activity |
-| `/var/log/maillog` | Mail server activity |
+| `/var/log/syslog` | General system activity — the main log |
+| `/var/log/auth.log` | Authentication — logins, `sudo` use, SSH attempts |
+| `/var/log/kern.log` | Kernel-specific messages |
+| `/var/log/dpkg.log` | Package install/remove/upgrade history (`apt`/`dpkg`) |
+| `/var/log/cron.log` | Scheduled job (cron) activity (enable via rsyslog if not present by default) |
 | `/var/log/boot.log` | System boot messages |
 | `/var/log/dmesg` | Kernel ring buffer — hardware/driver messages |
-| `/var/log/httpd/access_log` or `/var/log/nginx/access.log` | Every web request received |
-| `/var/log/httpd/error_log` or `/var/log/nginx/error.log` | Web server errors |
-| `journalctl` (systemd journal) | Modern unified log — covers most of the above on systemd-based systems |
+| `/var/log/nginx/access.log` / `/var/log/apache2/access.log` | Every web request received |
+| `/var/log/nginx/error.log` / `/var/log/apache2/error.log` | Web server errors |
+| `journalctl` (systemd journal) | Modern unified log — covers most of the above, since Ubuntu uses systemd |
 
 ---
 
@@ -26,7 +27,7 @@
 ### 1. View an Entire Log File
 **Command**
 ```bash
-cat /var/log/secure
+cat /var/log/auth.log
 ```
 **Purpose:** Print the whole file at once — fine for small files, impractical for large ones.
 
@@ -35,7 +36,7 @@ cat /var/log/secure
 ### 2. View the Last N Lines
 **Command**
 ```bash
-tail -n 20 /var/log/secure
+tail -n 20 /var/log/auth.log
 ```
 **Purpose:** Show only the most recent 20 lines — the usual starting point when checking "what just happened."
 
@@ -44,7 +45,7 @@ tail -n 20 /var/log/secure
 ### 3. Follow a Log Live
 **Command**
 ```bash
-tail -f /var/log/secure
+tail -f /var/log/auth.log
 ```
 **Purpose:** Keep the file open and print new lines as they're written — used to watch events happen in real time (e.g. during a login attempt demo). Press `Ctrl+C` to stop.
 
@@ -53,7 +54,7 @@ tail -f /var/log/secure
 ### 4. View the First N Lines
 **Command**
 ```bash
-head -n 20 /var/log/secure
+head -n 20 /var/log/auth.log
 ```
 **Purpose:** Show the oldest lines in the file — useful to see when logging started or find the earliest event.
 
@@ -62,7 +63,7 @@ head -n 20 /var/log/secure
 ### 5. Page Through a Large Log
 **Command**
 ```bash
-less /var/log/secure
+less /var/log/auth.log
 ```
 **Purpose:** View a large file one screen at a time, searchable with `/searchterm`, scrollable with arrow keys. Press `q` to quit.
 
@@ -71,14 +72,14 @@ less /var/log/secure
 ### 6. Search Inside a Log
 **Command**
 ```bash
-grep "Failed password" /var/log/secure
+grep "Failed password" /var/log/auth.log
 ```
 **Purpose:** Filter the log down to only lines containing a specific word or phrase — the single most-used log command.
 
 **Topic Name:** Search and Count
 **Command**
 ```bash
-grep -c "Failed password" /var/log/secure
+grep -c "Failed password" /var/log/auth.log
 ```
 **Purpose:** Count how many lines match, instead of printing them all — quick way to gauge how many failed logins happened.
 
@@ -117,9 +118,9 @@ sudo journalctl --since "10 minutes ago"
 ### 8. Read a Rotated (Compressed) Log
 **Command**
 ```bash
-zcat /var/log/secure-20261201.gz
+zcat /var/log/auth.log.1.gz
 ```
-**Purpose:** Old logs get rotated and compressed automatically (by `logrotate`) to save space; `zcat` reads a `.gz` file without needing to unzip it first.
+**Purpose:** Old logs get rotated and compressed automatically (by `logrotate`, already configured by default on Ubuntu) to save space; `zcat` reads a `.gz` file without needing to unzip it first.
 
 ---
 
