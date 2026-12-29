@@ -72,26 +72,38 @@ sudo rpm -i splunk.rpm
 
 > **If this link no longer works (Splunk releases new versions over time):** Go to [splunk.com/download/splunk-enterprise](https://www.splunk.com/en_us/download/splunk-enterprise.html) → **Linux** tab → find the **.rpm** row (not `.deb` — that's for Ubuntu/Debian, not Amazon Linux) → click **Copy wget link** → paste and run that *entire* copied command as-is. Do not try to hand-edit a version number into the URL yourself — each release has a unique build hash (like `ea9017c935fa` above) that can't be guessed, so copy the real link instead of typing a placeholder.
 
-**Topic Name:** Start Splunk
+> **Important — Splunk 10.9 removed `--run-as-root` entirely:** Starting with version 10.9, Splunk Enterprise refuses to run as the `root` user at all (`--run-as-root` is accepted as a flag but silently ignored, then startup fails with "Running Splunk Enterprise as root is not supported"). A dedicated non-root user is now required. The steps below create one and run everything as that user instead — this is not optional on 10.9+.
+
+**Topic Name:** Create a Dedicated Splunk User and Fix Ownership
 **Command**
 ```bash
-sudo /opt/splunk/bin/splunk start --accept-license --run-as-root
+sudo useradd -m splunk
+sudo chown -R splunk:splunk /opt/splunk
 ```
-**Purpose:** Start Splunk for the first time — you'll be prompted to set an admin username and password. Save these; you'll need them repeatedly.
+**Purpose:** Create the non-root account Splunk now requires, and give it ownership of the install directory (it was installed as root via `rpm -i`, so ownership needs correcting).
+
+**Topic Name:** Start Splunk (Fully Non-Interactive, as the splunk User)
+**Command**
+```bash
+sudo su - splunk -c "/opt/splunk/bin/splunk start --accept-license --answer-yes --no-prompt --seed-passwd 'ChangeMe123!'"
+```
+**Purpose:** Start Splunk for the first time, as the `splunk` user, with zero interactive prompts:
+- `--accept-license` + `--answer-yes` + `--no-prompt` together skip the entire page-by-page EULA walkthrough (no more pressing `y` a dozen times).
+- `--seed-passwd 'ChangeMe123!'` sets a known admin password directly, instead of typing it twice at a hidden prompt (where a typo causes "Passwords did not match" and makes you start over). The username stays the default, `admin`.
 
 **Topic Name:** Verify
 **Command**
 ```bash
-sudo /opt/splunk/bin/splunk status
+sudo su - splunk -c "/opt/splunk/bin/splunk status"
 ```
 **Purpose:** Confirm `splunkd is running`.
 
 **Topic Name:** Enable Auto-Start on Boot
 **Command**
 ```bash
-sudo /opt/splunk/bin/splunk enable boot-start
+sudo /opt/splunk/bin/splunk enable boot-start -user splunk
 ```
-**Purpose:** Make Splunk survive a VM reboot without manual restart.
+**Purpose:** Make Splunk survive a VM reboot, running as the `splunk` user (not root) — the `-user splunk` flag is required here for the same reason as above.
 
 ---
 
@@ -101,7 +113,7 @@ sudo /opt/splunk/bin/splunk enable boot-start
 ```
 https://MASTER_PUBLIC_IP:8000
 ```
-**Purpose:** Log in with the admin credentials created in Step 5.
+**Purpose:** Log in with `admin` / `ChangeMe123!` (set non-interactively in Step 5 — change this to your own password if you used a different one).
 
 ---
 
@@ -109,8 +121,8 @@ https://MASTER_PUBLIC_IP:8000
 
 **Command**
 ```bash
-sudo /opt/splunk/bin/splunk enable listen 9997 -auth admin:PASSWORD
-sudo /opt/splunk/bin/splunk display listen
+sudo su - splunk -c "/opt/splunk/bin/splunk enable listen 9997 -auth admin:ChangeMe123!"
+sudo su - splunk -c "/opt/splunk/bin/splunk display listen"
 ```
 **Purpose:** Open port 9997 so the Master can receive forwarded logs.
 **Expected Output:**
@@ -126,11 +138,13 @@ sudo /opt/splunk/bin/splunk display listen
 ```bash
 wget -O splunkforwarder.rpm "https://download.splunk.com/products/universalforwarder/releases/10.9.0.3/linux/splunkforwarder-10.9.0.3-ea9017c935fa.x86_64.rpm"
 sudo rpm -i splunkforwarder.rpm
-sudo /opt/splunkforwarder/bin/splunk start --accept-license --run-as-root
-sudo /opt/splunkforwarder/bin/splunk status
-sudo /opt/splunkforwarder/bin/splunk enable boot-start
+sudo useradd -m splunkfwd
+sudo chown -R splunkfwd:splunkfwd /opt/splunkforwarder
+sudo su - splunkfwd -c "/opt/splunkforwarder/bin/splunk start --accept-license --answer-yes --no-prompt --seed-passwd 'ChangeMe123!'"
+sudo su - splunkfwd -c "/opt/splunkforwarder/bin/splunk status"
+sudo /opt/splunkforwarder/bin/splunk enable boot-start -user splunkfwd
 ```
-**Purpose:** Install, start, verify, and enable auto-start for the Universal Forwarder (version 10.9.0.3, current as of this writing) — the lightweight agent that ships logs to the Master.
+**Purpose:** Install the Universal Forwarder (version 10.9.0.3, current as of this writing), then start it the same non-root way as Splunk Enterprise in Step 5 — the same `--run-as-root` removal applies here too, since it's the same underlying splunkd. A separate user (`splunkfwd`, distinct from the Master's `splunk` user) keeps the two roles cleanly separated if you ever run both on one box.
 
 > **If this link no longer works:** Go to [splunk.com/download/universal-forwarder](https://www.splunk.com/en_us/download/universal-forwarder.html) → **Linux** tab → the **.rpm** row → **Copy wget link** → run that copied command as-is, same as the note in Step 5.
 
