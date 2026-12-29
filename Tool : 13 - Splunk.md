@@ -63,14 +63,14 @@ hostname -I
 
 ## Step 5 — Install Splunk Enterprise (on Master)
 
-Get the current Amazon Linux/RHEL x86_64 RPM link from [splunk.com/download/splunk-enterprise](https://www.splunk.com/en_us/download/splunk-enterprise.html) (login required), then:
-
 **Command**
 ```bash
-sudo wget -O splunk.rpm "https://download.splunk.com/products/splunk/releases/<VERSION>/linux/splunk-<VERSION>-<BUILD>.x86_64.rpm"
+sudo wget -O splunk.rpm "https://download.splunk.com/products/splunk/releases/10.9.0.3/linux/splunk-10.9.0.3-ea9017c935fa.x86_64.rpm"
 sudo rpm -i splunk.rpm
 ```
-**Purpose:** Download and install Splunk Enterprise. Replace `<VERSION>`/`<BUILD>` with whatever the current download page shows — these change with every release.
+**Purpose:** Download and install Splunk Enterprise (version 10.9.0.3, current as of this writing).
+
+> **If this link no longer works (Splunk releases new versions over time):** Go to [splunk.com/download/splunk-enterprise](https://www.splunk.com/en_us/download/splunk-enterprise.html) → **Linux** tab → find the **.rpm** row (not `.deb` — that's for Ubuntu/Debian, not Amazon Linux) → click **Copy wget link** → paste and run that *entire* copied command as-is. Do not try to hand-edit a version number into the URL yourself — each release has a unique build hash (like `ea9017c935fa` above) that can't be guessed, so copy the real link instead of typing a placeholder.
 
 **Topic Name:** Start Splunk
 **Command**
@@ -122,17 +122,17 @@ sudo /opt/splunk/bin/splunk display listen
 
 ## Step 8 — Install Universal Forwarder (on Slave)
 
-Get the current RPM link from [splunk.com/download/universal-forwarder](https://www.splunk.com/en_us/download/universal-forwarder.html), then:
-
 **Command**
 ```bash
-wget -O splunkforwarder.rpm "https://download.splunk.com/products/universalforwarder/releases/<VERSION>/linux/splunkforwarder-<VERSION>-<BUILD>.x86_64.rpm"
+wget -O splunkforwarder.rpm "https://download.splunk.com/products/universalforwarder/releases/10.9.0.3/linux/splunkforwarder-10.9.0.3-ea9017c935fa.x86_64.rpm"
 sudo rpm -i splunkforwarder.rpm
 sudo /opt/splunkforwarder/bin/splunk start --accept-license --run-as-root
 sudo /opt/splunkforwarder/bin/splunk status
 sudo /opt/splunkforwarder/bin/splunk enable boot-start
 ```
-**Purpose:** Install, start, verify, and enable auto-start for the Universal Forwarder — the lightweight agent that ships logs to the Master.
+**Purpose:** Install, start, verify, and enable auto-start for the Universal Forwarder (version 10.9.0.3, current as of this writing) — the lightweight agent that ships logs to the Master.
+
+> **If this link no longer works:** Go to [splunk.com/download/universal-forwarder](https://www.splunk.com/en_us/download/universal-forwarder.html) → **Linux** tab → the **.rpm** row → **Copy wget link** → run that copied command as-is, same as the note in Step 5.
 
 ---
 
