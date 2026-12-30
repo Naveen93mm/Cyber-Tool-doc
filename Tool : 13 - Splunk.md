@@ -41,7 +41,7 @@ Launch `Splunk-Master` and `Splunk-Slave` in the same VPC. Do **not** use "All t
 **Command**
 ```bash
 sudo systemctl disable --now Splunkd.service 2>/dev/null
-sudo pkill -9 -f /opt/splunk/
+sudo pkill -9 -u splunk
 sudo rpm -e splunk 2>/dev/null
 sudo rm -rf /opt/splunk /etc/systemd/system/Splunkd.service* /etc/init.d/splunk
 sudo systemctl daemon-reload
@@ -111,7 +111,7 @@ hostname -I
 **Command**
 ```bash
 sudo systemctl disable --now SplunkForwarder.service 2>/dev/null
-sudo pkill -9 -f /opt/splunkforwarder/
+sudo pkill -9 -u splunkfwd
 sudo rpm -e splunkforwarder 2>/dev/null
 sudo rm -rf /opt/splunkforwarder /etc/systemd/system/SplunkForwarder.service*
 sudo systemctl daemon-reload
@@ -138,10 +138,7 @@ id splunkfwd || sudo useradd -m splunkfwd
 **Topic Name:** Step 4 — Point to Master and Choose Logs
 **Command**
 ```bash
-read -p "Enter MASTER PRIVATE IP: " MASTER_IP
-```
-Type the IP and press Enter, then paste:
-```bash
+MASTER_IP=10.0.1.10   # change this to your Master PRIVATE IP
 sudo mkdir -p /opt/splunkforwarder/etc/system/local
 sudo tee /opt/splunkforwarder/etc/system/local/user-seed.conf >/dev/null <<'EOF'
 [user_info]
@@ -166,7 +163,7 @@ index = main
 EOF
 sudo chown -R splunkfwd:splunkfwd /opt/splunkforwarder
 ```
-**Purpose:** Paste only the `read` line first, type the IP, press Enter. Then paste the rest.
+**Purpose:** Before pasting, change only the IP in the first line. Use the **private** IP from Master Step 5, not the public IP.
 
 **Topic Name:** Step 5 — Start and Enable Auto-Start
 **Command**
