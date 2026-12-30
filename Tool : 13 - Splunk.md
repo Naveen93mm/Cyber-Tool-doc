@@ -1,5 +1,5 @@
 # Splunk Centralized Log Monitoring Lab (SOC Lab)
-### Two-VM Practical Training Guide (Amazon Linux 2023)
+### Two-VM Practical Training Guide (Amazon Linux 2023, 8 GB RAM, 60 GB disk)
 
 > **Architecture:** Splunk Slave (Universal Forwarder) → TCP 9997 → Splunk Master (Enterprise, Web UI :8000)
 
@@ -20,207 +20,185 @@
 
 # PART 1 — Setup
 
-## Step 1 — Launch Two EC2 Instances
+> Paste one code block at a time and wait for it to finish. Admin password used in this lab: `SplunkLab@123` (no `!`, because `!` causes `-bash: event not found`).
 
-- `Splunk-Master` — Amazon Linux 2023
-- `Splunk-Slave` — Amazon Linux 2023
-- Both in the same VPC (ideally same subnet).
+## Before you start — Launch and Security Group
 
----
+Launch `Splunk-Master` and `Splunk-Slave` in the same VPC. Do **not** use "All traffic": anyone on the internet could log in with the lab password.
 
-## Step 2 — Security Group (on Master)
-
-| Port | Protocol | Purpose | Source |
-|---|---|---|---|
-| 22 | TCP | SSH | Your IP |
-| 8000 | TCP | Splunk Web | Your IP |
-| 9997 | TCP | Splunk Receiving | Slave's Security Group ID (**not** `0.0.0.0/0`) |
-
-> Never open 9997 to the whole internet — restrict the source to the Slave's SG only.
+| On | Port | Source |
+|---|---|---|
+| Master | 22 | Your IP |
+| Master | 8000 | Your IP |
+| Master | 9997 | Slave's Security Group |
+| Slave | 22 | Your IP |
 
 ---
 
-## Step 3 — Update Both Machines
+# A. MASTER MACHINE (run everything here on the Master only)
 
-**Command (on both Master and Slave)**
-```bash
-sudo dnf update -y
-cat /etc/os-release
-```
-**Purpose:** Update packages and confirm the OS version before installing Splunk.
-
----
-
-## Step 4 — Get Master's Private IP
-
-**Command (on the Master)**
-```bash
-hostname -I
-```
-**Purpose:** Note the output as `MASTER_PRIVATE_IP` (e.g. `10.0.1.10`) — the Slave will use this to send logs.
-
----
-
-## Step 5 — Install Splunk Enterprise (on Master)
-
+**Topic Name:** Step 1 — Remove Old Splunk
 **Command**
 ```bash
-sudo wget -O splunk.rpm "https://download.splunk.com/products/splunk/releases/10.9.0.3/linux/splunk-10.9.0.3-ea9017c935fa.x86_64.rpm"
-sudo rpm -i splunk.rpm
+sudo systemctl disable --now Splunkd.service 2>/dev/null
+sudo pkill -9 -f /opt/splunk/
+sudo rpm -e splunk 2>/dev/null
+sudo rm -rf /opt/splunk /etc/systemd/system/Splunkd.service* /etc/init.d/splunk
+sudo systemctl daemon-reload
 ```
-**Purpose:** Download and install Splunk Enterprise (version 10.9.0.3, current as of this writing).
+**Purpose:** Start clean, even after a half-finished attempt. **This deletes all old logs, dashboards and alerts.** Errors on a new machine are normal.
 
-> **If this link no longer works (Splunk releases new versions over time):** Go to [splunk.com/download/splunk-enterprise](https://www.splunk.com/en_us/download/splunk-enterprise.html) → **Linux** tab → find the **.rpm** row (not `.deb` — that's for Ubuntu/Debian, not Amazon Linux) → click **Copy wget link** → paste and run that *entire* copied command as-is. Do not try to hand-edit a version number into the URL yourself — each release has a unique build hash (like `ea9017c935fa` above) that can't be guessed, so copy the real link instead of typing a placeholder.
-
-> **Important — Splunk 10.9 removed `--run-as-root` entirely:** Starting with version 10.9, Splunk Enterprise refuses to run as the `root` user at all (`--run-as-root` is accepted as a flag but silently ignored, then startup fails with "Running Splunk Enterprise as root is not supported"). A dedicated non-root user is now required. The steps below create one and run everything as that user instead — this is not optional on 10.9+.
-
-**Topic Name:** Create a Dedicated Splunk User and Fix Ownership
+**Topic Name:** Step 2 — Download and Install
 **Command**
 ```bash
-sudo useradd -m splunk
+sudo dnf install -y wget
+sudo wget -O /var/tmp/splunk.rpm "https://download.splunk.com/products/splunk/releases/10.9.0.3/linux/splunk-10.9.0.3-ea9017c935fa.x86_64.rpm"
+sudo rpm -i /var/tmp/splunk.rpm
+id splunk || sudo useradd -m splunk
+```
+**Purpose:** Install Splunk Enterprise. It must run as the `splunk` user, not root. If the link fails, use **Copy wget link** (.rpm) on the Splunk download page.
+
+**Topic Name:** Step 3 — Configure Password, Port 9997, HTTPS and Fields
+**Command**
+```bash
+sudo mkdir -p /opt/splunk/etc/system/local
+sudo tee /opt/splunk/etc/system/local/user-seed.conf >/dev/null <<'EOF'
+[user_info]
+USERNAME = admin
+PASSWORD = SplunkLab@123
+EOF
+sudo tee /opt/splunk/etc/system/local/inputs.conf >/dev/null <<'EOF'
+[splunktcp://9997]
+disabled = 0
+EOF
+sudo tee /opt/splunk/etc/system/local/web.conf >/dev/null <<'EOF'
+[settings]
+enableSplunkWebSSL = true
+EOF
+sudo tee /opt/splunk/etc/system/local/props.conf >/dev/null <<'EOF'
+[linux_secure]
+EXTRACT-src_ip = \bfrom (?<src_ip>\d{1,3}(?:\.\d{1,3}){3})
+EXTRACT-user = (?:Failed password for (?:invalid user )?|Accepted \S+ for |Invalid user )(?<user>\S+)
+EOF
 sudo chown -R splunk:splunk /opt/splunk
 ```
-**Purpose:** Create the non-root account Splunk now requires, and give it ownership of the install directory (it was installed as root via `rpm -i`, so ownership needs correcting).
+**Purpose:** Set everything in config files before the first start. The last file creates the `src_ip` and `user` fields used in Part 2.
 
-**Topic Name:** Start Splunk (Fully Non-Interactive, as the splunk User)
+**Topic Name:** Step 4 — Start and Enable Auto-Start
 **Command**
 ```bash
-sudo su - splunk -c "/opt/splunk/bin/splunk start --accept-license --answer-yes --no-prompt --seed-passwd 'ChangeMe123!'"
+sudo -H -u splunk /opt/splunk/bin/splunk start --accept-license --answer-yes --no-prompt
+sudo -H -u splunk /opt/splunk/bin/splunk stop
+sudo /opt/splunk/bin/splunk enable boot-start -systemd-managed 1 -user splunk --accept-license --answer-yes --no-prompt
+sudo systemctl enable --now Splunkd.service
 ```
-**Purpose:** Start Splunk for the first time, as the `splunk` user, with zero interactive prompts:
-- `--accept-license` + `--answer-yes` + `--no-prompt` together skip the entire page-by-page EULA walkthrough (no more pressing `y` a dozen times).
-- `--seed-passwd 'ChangeMe123!'` sets a known admin password directly, instead of typing it twice at a hidden prompt (where a typo causes "Passwords did not match" and makes you start over). The username stays the default, `admin`.
+**Purpose:** Start Splunk with no license prompts and keep it running after a reboot.
 
-**Topic Name:** Verify
+**Topic Name:** Step 5 — Verify and Get the Private IP
 **Command**
 ```bash
-sudo su - splunk -c "/opt/splunk/bin/splunk status"
+sleep 30
+sudo ss -ltn | grep -E ':8000|:9997'
+hostname -I
 ```
-**Purpose:** Confirm `splunkd is running`.
-
-**Topic Name:** Enable Auto-Start on Boot
-**Command**
-```bash
-sudo /opt/splunk/bin/splunk enable boot-start -user splunk
-```
-**Purpose:** Make Splunk survive a VM reboot, running as the `splunk` user (not root) — the `-user splunk` flag is required here for the same reason as above.
+**Purpose:** Both ports 8000 and 9997 should show. Note the first IP as `MASTER_PRIVATE_IP`. Then open `https://MASTER_PUBLIC_IP:8000`, accept the browser warning, and log in as `admin` / `SplunkLab@123`.
 
 ---
 
-## Step 6 — Open Splunk Web
+# B. SLAVE MACHINE (run everything here on the Slave only)
 
-**Command**
-```
-https://MASTER_PUBLIC_IP:8000
-```
-**Purpose:** Log in with `admin` / `ChangeMe123!` (set non-interactively in Step 5 — change this to your own password if you used a different one).
-
----
-
-## Step 7 — Enable the Receiving Port (on Master)
-
+**Topic Name:** Step 1 — Remove Old Forwarder
 **Command**
 ```bash
-sudo su - splunk -c "/opt/splunk/bin/splunk enable listen 9997 -auth admin:ChangeMe123!"
-sudo su - splunk -c "/opt/splunk/bin/splunk display listen"
+sudo systemctl disable --now SplunkForwarder.service 2>/dev/null
+sudo pkill -9 -f /opt/splunkforwarder/
+sudo rpm -e splunkforwarder 2>/dev/null
+sudo rm -rf /opt/splunkforwarder /etc/systemd/system/SplunkForwarder.service*
+sudo systemctl daemon-reload
 ```
-**Purpose:** Open port 9997 so the Master can receive forwarded logs.
-**Expected Output:**
-```
-9997
-```
+**Purpose:** Start clean. Errors on a new machine are normal.
 
----
-
-## Step 8 — Install Universal Forwarder (on Slave)
-
+**Topic Name:** Step 2 — Enable Login Log File
 **Command**
 ```bash
-wget -O splunkforwarder.rpm "https://download.splunk.com/products/universalforwarder/releases/10.9.0.3/linux/splunkforwarder-10.9.0.3-ea9017c935fa.x86_64.rpm"
-sudo rpm -i splunkforwarder.rpm
-sudo useradd -m splunkfwd
+sudo dnf install -y wget rsyslog
+sudo systemctl enable --now rsyslog
+```
+**Purpose:** Amazon Linux 2023 has no `/var/log/secure` by default. `rsyslog` creates it.
+
+**Topic Name:** Step 3 — Download and Install
+**Command**
+```bash
+sudo wget -O /var/tmp/splunkforwarder.rpm "https://download.splunk.com/products/universalforwarder/releases/10.9.0.3/linux/splunkforwarder-10.9.0.3-ea9017c935fa.x86_64.rpm"
+sudo rpm -i /var/tmp/splunkforwarder.rpm
+id splunkfwd || sudo useradd -m splunkfwd
+```
+**Purpose:** Install the Universal Forwarder.
+
+**Topic Name:** Step 4 — Point to Master and Choose Logs
+**Command**
+```bash
+read -p "Enter MASTER PRIVATE IP: " MASTER_IP
+```
+Type the IP and press Enter, then paste:
+```bash
+sudo mkdir -p /opt/splunkforwarder/etc/system/local
+sudo tee /opt/splunkforwarder/etc/system/local/user-seed.conf >/dev/null <<'EOF'
+[user_info]
+USERNAME = admin
+PASSWORD = SplunkLab@123
+EOF
+sudo tee /opt/splunkforwarder/etc/system/local/outputs.conf >/dev/null <<EOF
+[tcpout]
+defaultGroup = lab
+
+[tcpout:lab]
+server = $MASTER_IP:9997
+EOF
+sudo tee /opt/splunkforwarder/etc/system/local/inputs.conf >/dev/null <<'EOF'
+[monitor:///var/log/secure]
+sourcetype = linux_secure
+index = main
+
+[monitor:///var/log/messages]
+sourcetype = syslog
+index = main
+EOF
 sudo chown -R splunkfwd:splunkfwd /opt/splunkforwarder
-sudo su - splunkfwd -c "/opt/splunkforwarder/bin/splunk start --accept-license --answer-yes --no-prompt --seed-passwd 'ChangeMe123!'"
-sudo su - splunkfwd -c "/opt/splunkforwarder/bin/splunk status"
-sudo /opt/splunkforwarder/bin/splunk enable boot-start -user splunkfwd
 ```
-**Purpose:** Install the Universal Forwarder (version 10.9.0.3, current as of this writing), then start it the same non-root way as Splunk Enterprise in Step 5 — the same `--run-as-root` removal applies here too, since it's the same underlying splunkd. A separate user (`splunkfwd`, distinct from the Master's `splunk` user) keeps the two roles cleanly separated if you ever run both on one box.
+**Purpose:** Paste only the `read` line first, type the IP, press Enter. Then paste the rest.
 
-> **If this link no longer works:** Go to [splunk.com/download/universal-forwarder](https://www.splunk.com/en_us/download/universal-forwarder.html) → **Linux** tab → the **.rpm** row → **Copy wget link** → run that copied command as-is, same as the note in Step 5.
-
----
-
-## Step 9 — Point Slave at Master
-
-**Command (on the Slave — replace with your actual Master private IP)**
-```bash
-sudo su - splunkfwd -c "/opt/splunkforwarder/bin/splunk add forward-server 10.0.1.10:9997 -auth admin:ChangeMe123!"
-```
-**Purpose:** Tell the forwarder where to send logs, authenticating as the forwarder's own `admin` user (set in Step 8) rather than being prompted interactively.
-
----
-
-## Step 10 — Verify Forwarding
-
+**Topic Name:** Step 5 — Start and Enable Auto-Start
 **Command**
 ```bash
-sudo su - splunkfwd -c "/opt/splunkforwarder/bin/splunk list forward-server"
+sudo -H -u splunkfwd /opt/splunkforwarder/bin/splunk start --accept-license --answer-yes --no-prompt
+sudo -H -u splunkfwd /opt/splunkforwarder/bin/splunk stop
+sudo /opt/splunkforwarder/bin/splunk enable boot-start -systemd-managed 1 -user splunkfwd --accept-license --answer-yes --no-prompt
+sudo mkdir -p /etc/systemd/system/SplunkForwarder.service.d
+sudo tee /etc/systemd/system/SplunkForwarder.service.d/read-logs.conf >/dev/null <<'EOF'
+[Service]
+AmbientCapabilities=CAP_DAC_READ_SEARCH
+EOF
+sudo systemctl daemon-reload
+sudo systemctl enable --now SplunkForwarder.service
 ```
-**Purpose:** Confirm the forward-server link is active.
-**Expected Output:**
-```
-Active forwards:
-	10.0.1.10:9997
-```
+**Purpose:** Start the forwarder and let it read root-only logs, even after log rotation.
 
----
-
-## Step 11 — Configure Log Monitoring on the Slave
-
-> **Permission gotcha with the non-root user:** Now that the forwarder runs as `splunkfwd` instead of root, it can't actually read protected files like `/var/log/secure` by default (those are normally `root`-only, mode `600`). Without the fix below, `add monitor /var/log` appears to succeed, but the forwarder silently can't read the one log file this whole lab cares about most. Grant read access first:
-
+**Topic Name:** Step 6 — Send Test Events and Verify
 **Command**
 ```bash
-sudo setfacl -R -m u:splunkfwd:rX /var/log
-sudo setfacl -d -R -m u:splunkfwd:rX /var/log
+for n in 1 2 3 4 5; do logger -t sshd -p authpriv.info "Failed password for invalid user hacker from 203.0.113.5 port 500$n ssh2"; done
+sleep 30
+sudo ss -tn | grep ':9997'
 ```
-**Purpose:** Give `splunkfwd` read (and directory-traverse) access across `/var/log`, and make that the *default* ACL too — so log rotation (which creates new files) doesn't quietly break access again tomorrow.
+**Purpose:** An `ESTAB` line means the Slave is connected. The test events use a documentation-only IP.
 
-**Topic Name:** Add the Monitor
-**Command (on the Slave)**
-```bash
-sudo su - splunkfwd -c "/opt/splunkforwarder/bin/splunk add monitor /var/log"
-sudo su - splunkfwd -c "/opt/splunkforwarder/bin/splunk list monitor"
-```
-**Purpose:** Tell the forwarder to watch `/var/log` and ship any new log lines to the Master.
-**Expected Output:**
-```
-/var/log
-```
-
-> **In Splunk Web:** Go to **Settings → Data Inputs → Files & Directories** on the Master to see which inputs are configured. The actual monitoring setup itself is done on the forwarder via the CLI, as above.
-
----
-
-## Step 12 — Restart the Universal Forwarder
-
-**Command (on the Slave)**
-```bash
-sudo su - splunkfwd -c "/opt/splunkforwarder/bin/splunk restart"
-sudo su - splunkfwd -c "/opt/splunkforwarder/bin/splunk status"
-```
-**Purpose:** Apply the monitor configuration.
-**Expected Output:**
-```
-splunkd is running
-```
-
-**Topic Name:** Verify Data Is Arriving (in Splunk Web on Master)
+**Topic Name:** Step 7 — Check on the Master (Splunk Web)
 **Command**
+```spl
+index=main sourcetype=linux_secure "Failed password" | stats count by src_ip, user
 ```
-Search & Reporting → index=*
-```
-**Purpose:** If events appear, the forwarder is successfully sending data to the Master. This is the moment the whole pipeline (Slave → 9997 → Master) is confirmed working end to end.
+**Purpose:** Run in **Search & Reporting** with **Last 24 hours**. You should see `203.0.113.5` and `hacker`.
 
 ---
 
