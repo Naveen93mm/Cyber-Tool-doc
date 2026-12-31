@@ -47,52 +47,31 @@
 **Command (run on both Master and Slave)**
 ```bash
 sudo dnf update -y
-cat /etc/os-release
 ```
 **Purpose:** Update packages and confirm the OS version before installing Splunk.
-
 ---
 
-## STEP 4 — Get Master's Private IP
-
-**Command (on the Master)**
-```bash
-hostname -I
-```
-**Purpose:** Note the output — call it `MASTER_PRIVATE_IP` (e.g. `10.0.1.10`).
-
----
-
-## STEP 5 — Install Splunk Enterprise (on Master)
+## STEP 4 — Download Splunk Enterprise (on Master)
 
 **Command**
 ```bash
-sudo wget -O splunk.rpm "https://download.splunk.com/products/splunk/releases/10.9.0.3/linux/splunk-10.9.0.3-ea9017c935fa.x86_64.rpm"
-sudo rpm -i splunk.rpm
+sudo wget -O splunk-10.4.2-33c3bf42cd73.x86_64.rpm "https://download.splunk.com/products/splunk/releases/10.4.2/linux/splunk-10.4.2-33c3bf42cd73.x86_64.rpm"
 ```
 **Purpose:** Download and install Splunk Enterprise (version 10.9.0.3, current as of this writing).
 
 > **If this link no longer works:** Go to [splunk.com/download/splunk-enterprise](https://www.splunk.com/en_us/download/splunk-enterprise.html) → **Linux** tab → the **.rpm** row (not `.deb`, that's for Ubuntu) → **Copy wget link** → run that copied command as-is. Each release has a unique build hash that can't be guessed — don't hand-type a version/hash yourself.
 
-> **Important — Splunk 10.9 removed `--run-as-root` entirely.** Splunk now refuses to run as `root` at all (you'll get "Running Splunk Enterprise as root is not supported"). A dedicated non-root user is required — create one before starting Splunk:
-
-**Topic Name:** Create the Non-Root Splunk User
+**Topic Name:** Instll  Splunk Enterprise
 **Command**
 ```bash
-sudo useradd -m splunk
-sudo chown -R splunk:splunk /opt/splunk
+sudo rpm -i splunk-10.4.2-33c3bf42cd73.x86_64.rpm
 ```
-**Purpose:** Create the account Splunk must run as, and give it ownership of `/opt/splunk` (installed as root by `rpm -i`, so ownership needs correcting).
 
 **Topic Name:** Start Splunk and Accept the License
 **Command**
 ```bash
-sudo su - splunk -c "/opt/splunk/bin/splunk start --accept-license --answer-yes --no-prompt --seed-passwd ChangeMe123#"
+sudo /opt/splunk/bin/splunk start --accept-license --run-as-root
 ```
-**Purpose:** Start Splunk as the `splunk` user, fully non-interactively:
-- `--accept-license --answer-yes --no-prompt` together skip the entire page-by-page EULA walkthrough (no pressing `y` a dozen times).
-- `--seed-passwd ChangeMe123#` sets a known admin password directly, instead of typing it twice at a hidden prompt (where a typo causes "Passwords did not match"). Username stays the default, `admin`.
-- **Note the password has no `!` in it.** `!` triggers bash history expansion in an interactive shell and breaks the command with `-bash: !': event not found` — even inside quotes. Use `#` or similar instead of `!` in any password you type directly into a terminal.
 
 **Topic Name:** Verify
 **Command**
@@ -104,9 +83,8 @@ sudo su - splunk -c "/opt/splunk/bin/splunk status"
 **Topic Name:** Enable Splunk to Auto-Start on Boot
 **Command**
 ```bash
-sudo /opt/splunk/bin/splunk enable boot-start -user splunk
+sudo /opt/splunk/bin/splunk enable boot-start
 ```
-**Purpose:** Make Splunk survive a reboot, running as `splunk` (not root) — the `-user splunk` flag is required for the same reason as above.
 
 ---
 
@@ -116,7 +94,7 @@ sudo /opt/splunk/bin/splunk enable boot-start -user splunk
 ```
 https://MASTER_PUBLIC_IP:8000
 ```
-**Purpose:** Log in with `admin` / `ChangeMe123#` (the credentials seeded in Step 5).
+**Purpose:** Log in with `User Name` / `PassWord` (the credentials seeded in Step 5).
 
 ---
 
@@ -124,14 +102,16 @@ https://MASTER_PUBLIC_IP:8000
 
 **Command**
 ```bash
-sudo su - splunk -c "/opt/splunk/bin/splunk enable listen 9997 -auth admin:ChangeMe123#"
-sudo su - splunk -c "/opt/splunk/bin/splunk display listen"
+sudo /opt/splunk/bin/splunk enable listen 9997 -auth admin:PASSWORD (your user name : password )
 ```
 **Purpose:** Open port 9997 so the Master can receive forwarded logs.
+```bash
+sudo /opt/splunk/bin/splunk display listen
+```
 **Expected Output:**
 ```
-9997
-```
+Expected: 9997 listed as active.
+'''
 
 ---
 
@@ -139,7 +119,8 @@ sudo su - splunk -c "/opt/splunk/bin/splunk display listen"
 
 **Command**
 ```bash
-wget -O splunkforwarder.rpm "https://download.splunk.com/products/universalforwarder/releases/10.9.0.3/linux/splunkforwarder-10.9.0.3-ea9017c935fa.x86_64.rpm"
+wget -O splunkforwarder.rpm "https://download.splunk.com/products/universalforwarder/releases/10.4.2/linux/splunkforwarder-10.4.2-33c3bf42cd73.x86_64.rpm"
+
 sudo rpm -i splunkforwarder.rpm
 ```
 **Purpose:** Download and install the Universal Forwarder (same version as the Master, 10.9.0.3).
